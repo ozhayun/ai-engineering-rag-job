@@ -13,22 +13,26 @@ A production-grade RAG system that analyzes AI Engineer job requirements to prov
 ┌────────────▼────────────────────────────────────────┐
 │           Backend (FastAPI + LangGraph)             │
 │  ┌───────────────────────────────────────────────┐  │
-│  │ Retrieve → Analyze → Generate Pipeline        │  │
-│  │ ┌─────────┐  ┌────────┐  ┌──────────┐        │  │
-│  │ │ChromaDB │→ │ Groq   │→ │Response  │        │  │
-│  │ │(Vector) │  │(Llama) │  │+ Sources │        │  │
-│  │ └─────────┘  └────────┘  └──────────┘        │  │
+│  │ Router → Conditional Routing Pipeline        │  │
+│  │                                               │  │
+│  │ ON-TOPIC        │        OFF-TOPIC          │  │
+│  │ ┌──────────┐    │    ┌─────────────────┐   │  │
+│  │ │ Retrieve │──→ │    │ Context-Aware   │   │  │
+│  │ │ Generate │    │    │ LLM Response    │   │  │
+│  │ └──────────┘    │    └─────────────────┘   │  │
 │  └───────────────────────────────────────────────┘  │
 └─────────────────────────────────────────────────────┘
 ```
 
 ## Features
 
-- **RAG Pipeline**: Retrieve relevant jobs → Analyze relevance → Generate insights
+- **Intent Routing**: Router classifies questions as on-topic or off-topic
+- **RAG Pipeline**: For on-topic questions: Retrieve jobs → Generate insights
+- **Context-Aware Responses**: Off-topic questions get personalized LLM responses
 - **Vector Search**: ChromaDB with sentence-transformers embeddings
 - **LLM Integration**: Groq's Llama 3 for fast, low-latency responses
 - **Clean UI**: Dark-mode developer aesthetic with markdown support
-- **Source Citations**: Each answer includes the jobs it references
+- **Rate Limiting**: Built-in protection (10 requests/min)
 - **M1 Optimized**: Lightweight, efficient for Apple Silicon
 
 ## Quick Start

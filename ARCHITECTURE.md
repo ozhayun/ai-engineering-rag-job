@@ -19,38 +19,54 @@ This is a production-grade RAG (Retrieval-Augmented Generation) system designed 
 │              FastAPI Backend (Port 8000)                    │
 │  • Type-safe request/response handling                      │
 │  • CORS enabled for local development                       │
-│  • Exposes REST API with auto-generated docs                │
+│  • Rate limiting (10 req/min)                               │
+│  • Security headers & input validation                      │
 └────────────────────────┬────────────────────────────────────┘
                          │
                     Invokes
                          │
 ┌────────────────────────▼────────────────────────────────────┐
-│           LangGraph RAG Workflow (Stateful)                 │
+│      LangGraph Workflow with Intent Routing (Stateful)      │
 │                                                              │
-│  ┌──────────────┐   ┌──────────────┐   ┌──────────────┐   │
-│  │   RETRIEVE   │──▶│   ANALYZE    │──▶│  GENERATE    │   │
-│  │              │   │              │   │              │   │
-│  │ • ChromaDB   │   │ • Groq Llama │   │ • Groq Llama │   │
-│  │ • Top 5 jobs │   │ • Relevance  │   │ • Formatted  │   │
-│  │ • Cosine sim │   │ • Check if   │   │ • Sources    │   │
-│  │   matching   │   │   answerable │   │ • Citations  │   │
-│  └──────────────┘   └──────────────┘   └──────────────┘   │
-│         │                   │                   │           │
-│         └───────────────────┴───────────────────┘           │
-│              Shared RAGState Dictionary                      │
+│  ┌──────────────┐                                           │
+│  │   ROUTER     │──▶ Classify: on-topic or off-topic?      │
+│  │              │   (uses Groq classifier)                 │
+│  └──────┬───────┘                                           │
+│         │                                                    │
+│    ┌────▼──────────────────┬──────────────────────┐        │
+│    │                       │                      │         │
+│    ▼ (on-topic)            ▼ (off-topic)          │         │
+│ ┌──────────┐            ┌─────────────────┐      │         │
+│ │ RETRIEVE │            │ CONTEXT-AWARE   │      │         │
+│ │          │            │ RESPONSE        │      │         │
+│ │ ChromaDB │            │                 │      │         │
+│ │ Top 10   │            │ • Acknowledge   │      │         │
+│ │ jobs     │            │   question      │      │         │
+│ │          │            │ • Redirect to   │      │         │
+│ │ ▼        │            │   AI roles      │      │         │
+│ │┌────────┐│            │ • Conversational│      │         │
+│ ││GENERATE││            │   tone          │      │         │
+│ │└────────┘│            └─────────────────┘      │         │
+│ └──────────┘                                      │         │
+│      │                                            │         │
+│      └────────────────┬─────────────────────────┘         │
+│                       │                                     │
+│              Shared RAGState                               │
+│         (question, all_jobs, intent,                       │
+│          final_answer)                                     │
 └────────────────────────┬────────────────────────────────────┘
                          │
                    Returns
                          │
-         ┌───────────────────────────────────┐
-         │  {answer: "...", sources: [...]}  │
-         └───────────────────────────────────┘
+         ┌─────────────────────────────┐
+         │  {answer: "..."}            │
+         └─────────────────────────────┘
                          │
 ┌────────────────────────▼────────────────────────────────────┐
 │           React Frontend (Port 5173)                        │
 │                                                              │
 │  • Markdown rendering with GFM support                      │
-│  • Sources section with citations                          │
+│  • Clean chat interface                                     │
 │  • Dark mode developer aesthetic                           │
 │  • Auto-scroll to latest message                           │
 │  • Loading states & error handling                         │
@@ -118,31 +134,46 @@ def chat(request: ChatRequest) -> ChatResponse
 ```python
 class RAGState(TypedDict):
     question: str
-    retrieved_jobs: List[JobResult]
-    analysis: str
-    final_answer: str
-    sources: List[str]
+    all_jobs: str          # Combined job descriptions
+    final_answer: str      # Response to user
+    intent: str            # "on_topic" or "off_topic"
 ```
 
-**Three-stage Pipeline:**
+**Intent Routing Pipeline:**
 
-1. **retrieve_node()**
-   - Queries ChromaDB for top 5 similar jobs
+1. **router_node()**
+   - Uses Groq LLM to classify question as on-topic or off-topic
    - Input: User question
-   - Output: `retrieved_jobs` with relevance scores
-   - Uses cosine distance conversion to similarity
+   - Output: `intent` ("on_topic" or "off_topic")
+   - Temperature: 0 (deterministic)
+   - On-topic: Skills, tools, frameworks, career paths for AI engineers
+   - Off-topic: General knowledge, personal advice, unrelated topics
 
-2. **analyze_node()**
-   - Sends retrieved jobs + question to Groq Llama
-   - Determines if data answers the question
-   - Output: Brief relevance analysis (2-3 sentences)
-   - Temperature: 0.3 (deterministic)
+   **Conditional Routing:**
+   - If `on_topic` → Proceed to retrieve_node → generate_node
+   - If `off_topic` → Proceed to off_topic_node (context-aware response)
 
-3. **generate_node()**
-   - Crafts thoughtful response based on analysis
-   - Adds job citations as sources
-   - Output: Formatted answer + source list
-   - Temperature: 0.7 (creative but coherent)
+2. **retrieve_node()** (only on on-topic questions)
+   - Queries ChromaDB for top 10 most relevant jobs
+   - Input: User question
+   - Output: `all_jobs` (combined job descriptions)
+   - Uses cosine similarity matching
+
+3. **generate_node()** (only on on-topic questions)
+   - Sends jobs + question to Groq LLM
+   - Synthesizes insights across multiple job postings
+   - Output: Formatted answer with key skills, tools, and patterns
+   - Temperature: 0.7 (creative but grounded in data)
+   - Max tokens: 400
+
+4. **off_topic_node()** (for off-topic questions)
+   - Generates context-aware response via LLM
+   - Acknowledges the user's question
+   - Politely redirects to AI Engineering focus
+   - Each response is unique and conversational
+   - Temperature: 0.7
+   - Max tokens: 150
+   - Fallback: Generic message if LLM fails
 
 #### ingest.py (Data Pipeline)
 
@@ -191,21 +222,30 @@ Top 5 results + distances
 ### 4. LLM Integration (Groq API)
 
 **Provider:** Groq (Fast inference)
-**Model:** Mixtral 8x7B (default) / Llama 2 70B (optional)
+**Model:** llama-3.3-70b-versatile (or configured via LLM_MODEL env var)
 **Latency:** ~200-500ms per request
 **Cost:** Free tier available
 
-**Two use cases:**
+**Three use cases:**
 
-1. **Analyze Stage**
-   - Prompt: "Are these jobs relevant to the question?"
-   - Max tokens: 200
-   - Temperature: 0.3 (deterministic)
+1. **Router Stage** (Intent Classification)
+   - Prompt: "Classify as on_topic or off_topic"
+   - Max tokens: 5 (just "on_topic" or "off_topic")
+   - Temperature: 0 (deterministic/strict)
+   - Purpose: Route question to appropriate handler
 
-2. **Generate Stage**
-   - Prompt: "Create insights about AI engineer roles"
+2. **Generate Stage** (Answer Generation - if on-topic)
+   - Prompt: "Based on these jobs, answer the question with market insights"
    - Max tokens: 400
-   - Temperature: 0.7 (creative)
+   - Temperature: 0.7 (creative but grounded)
+   - Purpose: Synthesize insights across job postings
+
+3. **Context-Aware Response Stage** (if off-topic)
+   - Prompt: "Generate a friendly redirect acknowledging their question"
+   - Max tokens: 150
+   - Temperature: 0.7 (conversational)
+   - Purpose: Create unique, personalized off-topic responses
+   - Falls back to generic message if LLM fails
 
 ## Data Flow (Detailed)
 
@@ -222,43 +262,51 @@ Top 5 results + distances
 
 ### Runtime (User Query)
 ```
-1. User types: "What skills do AI engineers need?"
+1. User types: "What skills do AI engineers need?" OR "How are you?"
    └─ Frontend: POST to /api/chat with question
 
 2. FastAPI main.py receives request
    └─ Validates input (Pydantic)
-   └─ Initializes RAGState
+   └─ Initializes RAGState {question, all_jobs: "", final_answer: "", intent: ""}
    └─ Invokes rag_workflow.invoke(state)
 
 3. LangGraph executes:
 
-   a) RETRIEVE NODE
-      └─ ChromaDB.query(question_text, n_results=5)
+   a) ROUTER NODE (ALWAYS FIRST)
+      └─ Send question to Groq LLM
+      └─ Classify: "on_topic" or "off_topic"
+      └─ State.intent = "on_topic" or "off_topic"
+
+      If INTENT = "off_topic":
+         └─ Route to off_topic_node
+         └─ Generate context-aware response
+         └─ Acknowledge question, redirect to AI roles
+         └─ State.final_answer = "I appreciate your question, but..."
+         └─ Skip retrieve and generate nodes
+         └─ Return early
+
+      If INTENT = "on_topic":
+         └─ Proceed to retrieve and generate
+
+   b) RETRIEVE NODE (if on-topic)
+      └─ ChromaDB.query(question_text, n_results=10)
       └─ Compute embedding of question
-      └─ Find top 5 jobs by cosine similarity
-      └─ State.retrieved_jobs = [Job1, Job2, Job3, Job4, Job5]
+      └─ Find top 10 jobs by cosine similarity
+      └─ State.all_jobs = Combined job descriptions
 
-   b) ANALYZE NODE
-      └─ Format jobs text
-      └─ Send to Groq: "Are these relevant?"
-      └─ Groq analyzes (2-3 sentence response)
-      └─ State.analysis = "Yes, these show key skills..."
-
-   c) GENERATE NODE
-      └─ Format jobs + analysis
-      └─ Send to Groq: "Create career advice based on these"
-      └─ Groq generates detailed response
-      └─ Extract source citations
-      └─ State.final_answer = "Based on your question..."
-      └─ State.sources = ["AI Developer at Connecteam", ...]
+   c) GENERATE NODE (if on-topic)
+      └─ Format jobs text + question
+      └─ Send to Groq: "Based on these jobs, answer the question"
+      └─ LLM synthesizes insights across all job postings
+      └─ Extract key patterns: skills, tools, frameworks
+      └─ State.final_answer = "Based on the market data..."
 
 4. Return ChatResponse
    └─ answer: "Full response text"
-   └─ sources: ["Job1", "Job2", ...]
 
 5. Frontend renders
    └─ Display answer in markdown
-   └─ Show sources section below
+   └─ Show loading states during API call
 ```
 
 ## Technology Decisions
