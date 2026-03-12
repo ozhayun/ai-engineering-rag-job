@@ -105,7 +105,8 @@ def chat(request: Request, body: ChatRequest):
         initial_state: RAGState = {
             "question": body.question,
             "all_jobs": "",
-            "final_answer": ""
+            "final_answer": "",
+            "intent": ""
         }
 
         # Run the RAG workflow

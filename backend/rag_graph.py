@@ -162,9 +162,25 @@ def router_node(state: RAGState) -> RAGState:
 
         client = Groq()
 
-        router_prompt = f"""Classify this question as ONLY one of two categories:
-- "on_topic": AI engineering jobs, ML/AI skills, frameworks (LangGraph, MCP, RAG, etc.), career advice for tech roles, Python/Go/Rust/TypeScript, system design, or anything about finding/evaluating AI engineering positions
-- "off_topic": general knowledge questions, personal matters, other career fields, casual conversation
+        router_prompt = f"""You are a classifier for an AI Jobs Intelligence system that analyzes real AI Engineer job postings.
+
+Classify this question as ONLY one of two categories:
+
+"on_topic" includes:
+- Skills needed for AI engineering roles (Python, Go, Rust, TypeScript, etc.)
+- Tools, frameworks, and technologies in demand (LangGraph, MCP, RAG, FastAPI, etc.)
+- Career progression and role comparisons (junior vs senior, entry-level vs mid-level)
+- Job market trends and insights for AI engineering positions
+- Salary ranges, compensation, and benefits for tech roles
+- Interview preparation and hiring requirements for AI engineering
+- Company culture and work environment for AI engineering teams
+- Differences between AI engineering roles and other engineering disciplines
+
+"off_topic" includes:
+- General knowledge questions unrelated to AI engineering
+- Personal life advice, health, entertainment
+- Other career fields (marketing, sales, etc.)
+- Casual conversation without career context
 
 Question: {state['question']}
 
@@ -192,10 +208,41 @@ Respond with ONLY the word "on_topic" or "off_topic". No explanation."""
 
 
 def off_topic_node(state: RAGState) -> RAGState:
-    """Handle off-topic questions with a polite refusal."""
-    print("💬 Handling off-topic question...")
+    """Handle off-topic questions with a context-aware LLM response."""
+    print("💬 Handling off-topic question with LLM...")
 
-    state["final_answer"] = "I specialize in AI Engineering roles. I don't have data on that topic, but I can help you find a path to your next AI Engineering job. Interested?"
+    try:
+        if not os.getenv("GROQ_API_KEY"):
+            raise RuntimeError("GROQ_API_KEY environment variable not set")
+
+        client = Groq()
+
+        context_prompt = f"""You are a friendly AI assistant that specializes in AI Engineering job market analysis.
+The user just asked: "{state['question']}"
+
+This question is outside your area of expertise (AI Engineering roles and job market data).
+Generate a brief, natural, context-aware response that:
+1. Acknowledges their question
+2. Politely explains you focus on AI Engineering roles
+3. Offers to help with AI Engineering-related topics
+4. Keep it to 1-2 sentences, conversational tone
+
+Respond ONLY with the message, nothing else."""
+
+        response = client.chat.completions.create(
+            model=LLM_MODEL,
+            messages=[{"role": "user", "content": context_prompt}],
+            temperature=0.7,
+            max_tokens=150
+        )
+
+        state["final_answer"] = response.choices[0].message.content.strip()
+        print("  Context-aware response generated")
+
+    except Exception as e:
+        print(f"❌ LLM Error generating context-aware response: {str(e)}")
+        # Fallback to generic message if LLM fails
+        state["final_answer"] = "I specialize in AI Engineering roles. I don't have data on that topic, but I can help you find a path to your next AI Engineering job. Interested?"
 
     return state
 
