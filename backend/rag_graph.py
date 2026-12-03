@@ -12,11 +12,11 @@ import os
 import re
 
 # Configuration
-LLM_MODEL = os.getenv("LLM_MODEL", "llama-3.3-70b-versatile")
+LLM_MODEL = os.getenv("LLM_MODEL", "openai/gpt-oss-120b")  # llama-3.3-70b was retired on Groq
 GENERATION_TEMPERATURE = float(os.getenv("GENERATION_TEMPERATURE", "0.7"))
 ROUTER_TEMPERATURE = float(os.getenv("ROUTER_TEMPERATURE", "0"))
-MAX_TOKENS_GENERATE = int(os.getenv("MAX_TOKENS_GENERATE", "400"))
-MAX_TOKENS_ROUTER = int(os.getenv("MAX_TOKENS_ROUTER", "5"))
+MAX_TOKENS_GENERATE = int(os.getenv("MAX_TOKENS_GENERATE", "2500"))
+MAX_TOKENS_ROUTER = int(os.getenv("MAX_TOKENS_ROUTER", "300"))  # reasoning model needs room to think
 MAX_QUESTION_LENGTH = int(os.getenv("MAX_QUESTION_LENGTH", "2000"))
 
 

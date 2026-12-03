@@ -30,7 +30,7 @@ A production-grade RAG system that analyzes AI Engineer job requirements to prov
 - **RAG Pipeline**: For on-topic questions: Retrieve jobs → Generate insights
 - **Context-Aware Responses**: Off-topic questions get personalized LLM responses
 - **Vector Search**: ChromaDB with sentence-transformers embeddings
-- **LLM Integration**: Groq's Llama 3 for fast, low-latency responses
+- **LLM Integration**: Groq (gpt-oss-120b) for fast, low-latency responses
 - **Clean UI**: Dark-mode developer aesthetic with markdown support
 - **Rate Limiting**: Built-in protection (10 requests/min)
 - **M1 Optimized**: Lightweight, efficient for Apple Silicon
@@ -161,7 +161,7 @@ OpenAPI documentation.
 
 1. **User Question** → Sent to `/api/chat` endpoint
 2. **Retrieve** → Query ChromaDB for top 5 relevant jobs
-3. **Analyze** → Use Groq/Llama to assess if results answer the question
+3. **Analyze** → Use Groq to assess if results answer the question
 4. **Generate** → Create thoughtful response with insights and citations
 5. **Return** → Stream answer + sources to frontend
 
@@ -195,8 +195,8 @@ OpenAPI documentation.
 
 ### Adding new LLM models
 Edit `rag_graph.py` and change the `model` parameter in `client.chat.completions.create()`:
-- `llama-3.1-70b-versatile` (default, fast and capable)
-- `llama-3.1-8b-instant` (faster, less powerful)
+- `openai/gpt-oss-120b` (default)
+- `openai/gpt-oss-20b` (faster, less powerful)
 - `gemma-7b-it` (efficient)
 - See [Groq Models](https://console.groq.com/docs/models) for full list
 
@@ -215,7 +215,7 @@ In `ingest.py`, ChromaDB uses sentence-transformers by default. For custom embed
 | **RAG** | LangGraph, LangChain | Workflow orchestration |
 | **Embeddings** | sentence-transformers | Local, fast embeddings |
 | **Vector DB** | ChromaDB | Persistent vector search |
-| **LLM** | Groq (Llama 3) | Fast inference API |
+| **LLM** | Groq (gpt-oss-120b) | Fast inference API |
 
 ## License
 

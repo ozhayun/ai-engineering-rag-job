@@ -222,7 +222,7 @@ Top 5 results + distances
 ### 4. LLM Integration (Groq API)
 
 **Provider:** Groq (Fast inference)
-**Model:** llama-3.3-70b-versatile (or configured via LLM_MODEL env var)
+**Model:** openai/gpt-oss-120b (or configured via LLM_MODEL env var)
 **Latency:** ~200-500ms per request
 **Cost:** Free tier available
 
